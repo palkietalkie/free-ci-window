@@ -1,0 +1,82 @@
+# Keeps the free databases from pausing: Neo4j Aura free pauses after 3 idle days and is DELETED after 30, and Supabase free pauses after 7 idle days (it warned on 2026-11-09 for both palkietalkie-dev and palkietalkie-prd, the landing spot for the move off Neon, palkietalkie/workspace#1131). Any query resets each timer, so one daily read-only query per database prevents all of it.
+#
+# Read-only and dependency-free: curl against each vendor's HTTP query API, no drivers.
+#
+# Instances:
+#   Neo4j prd  799b72e4  account admin@palkietalkie.com
+#   Neo4j dev  a2e098ec  account wesnishio@gmail.com
+#   Supabase prd  gtaetpbbvppirfkkiroc  org Palkie Talkie, admin@palkietalkie.com
+#   Supabase dev  rsypuojdfvsnefendezy  org Palkie Talkie, admin@palkietalkie.com
+#
+# Repo secrets: NEO4J_PASSWORD_PRD, NEO4J_PASSWORD_DEV, and SUPABASE_ACCESS_TOKEN (an org token with Database: Read only, which runs SQL through Supabase's Management API, so no database password is held here). Hosts and refs are not secrets, so they live inline below.
+
+name: keep-free-databases-awake
+
+on:
+  # Dispatched in the UTC hour it is due by find_due_workflows.py. It lives in this public repo rather than in backend because GitHub dispatches only a workflow on the default branch: kept on backend's unmerged branch, every daily dispatch failed, and the prd graph paused unseen (palkietalkie/workspace#1569). Here it runs whatever any private repo's merge state or Actions budget is.
+  workflow_dispatch: {}
+
+jobs:
+  neo4j:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - env: prd # admin@palkietalkie.com
+            host: 799b72e4.databases.neo4j.io
+            db: "799b72e4"
+            user: "799b72e4"
+            secret_name: NEO4J_PASSWORD_PRD
+          - env: dev # wesnishio@gmail.com
+            host: a2e098ec.databases.neo4j.io
+            db: "a2e098ec"
+            user: "a2e098ec"
+            secret_name: NEO4J_PASSWORD_DEV
+    steps:
+      - name: Ping ${{ matrix.env }} Aura (read-only keep-alive)
+        env:
+          PW: ${{ secrets[matrix.secret_name] }}
+        run: |
+          if [ -z "$PW" ]; then
+            echo "::warning::no ${{ matrix.secret_name }} secret set, skipping ${{ matrix.env }}"
+            exit 0
+          fi
+          code=$(curl -s -o /tmp/out -w "%{http_code}" \
+            -u "${{ matrix.user }}:$PW" \
+            -H "Content-Type: application/json" \
+            -X POST "https://${{ matrix.host }}/db/${{ matrix.db }}/query/v2" \
+            -d '{"statement":"RETURN 1"}' --max-time 30)
+          echo "HTTP $code"; cat /tmp/out; echo
+          # Aura's Query API v2 answers the keep-alive query with 202 (Accepted), not 200. Both mean the instance received the request and reset its idle timer, which is the whole point; only other codes (401 auth, 404 paused/gone, 5xx) are real failures.
+          case "$code" in
+            200 | 202) echo "keep-alive ok (${{ matrix.env }})" ;;
+            *) echo "::error::keep-alive ping failed for ${{ matrix.env }} (HTTP $code)"; exit 1 ;;
+          esac
+
+  supabase:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - env: prd
+            ref: gtaetpbbvppirfkkiroc
+          - env: dev
+            ref: rsypuojdfvsnefendezy
+    steps:
+      - name: Query ${{ matrix.env }} Supabase (read-only keep-alive)
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          code=$(curl -s -o /tmp/out -w "%{http_code}" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -X POST "https://api.supabase.com/v1/projects/${{ matrix.ref }}/database/query/read-only" \
+            -d '{"query":"select now()"}' --max-time 30)
+          echo "HTTP $code"; cat /tmp/out; echo
+          # A 2xx means the query ran on the database, which is the activity Supabase counts; a paused project, a revoked token or a 5xx fails the run so the pause is seen before the 90-day restore window closes.
+          case "$code" in
+            200 | 201) echo "keep-alive ok (${{ matrix.env }})" ;;
+            *) echo "::error::keep-alive query failed for ${{ matrix.env }} (HTTP $code)"; exit 1 ;;
+          esac

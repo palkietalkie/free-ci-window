@@ -1,6 +1,8 @@
 name = "free-ci-window-hourly-clock"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+# Only the cron trigger runs it, so it has no public address to serve.
+workers_dev = false
 
 [triggers]
 crons = ["7 * * * *"]

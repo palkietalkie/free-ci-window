@@ -31,14 +31,20 @@ def main() -> int:
         return 0
 
     opened = open_window(due)
+    refused: list[str] = []
     for schedule in due:
         print(f"dispatching {schedule.repo} {schedule.workflow}")
-        # The admin token administers visibility and nothing else, so starting a workflow takes the dispatch token.
-        run_gh("workflow", "run", schedule.workflow, "--repo", f"{ORG}/{schedule.repo}", token=os.environ["GH_DISPATCH_TOKEN"])
+        # A refused dispatch costs only its own workflow and the run still fails at the end, so it is seen: the keep-alive missing from backend's default branch raised before anything after it in the hour started (palkietalkie/workspace#1569).
+        try:
+            # The admin token administers visibility and nothing else, so starting a workflow takes the dispatch token.
+            run_gh("workflow", "run", schedule.workflow, "--repo", f"{ORG}/{schedule.repo}", token=os.environ["GH_DISPATCH_TOKEN"])
+        except RuntimeError as refusal:
+            print(f"::error::{refusal}")
+            refused.append(schedule.workflow)
     if opened:
         time.sleep(SECONDS_FOR_A_DISPATCH_TO_APPEAR)
     close_window(opened)
-    return 0
+    return 1 if refused else 0
 
 
 if __name__ == "__main__":

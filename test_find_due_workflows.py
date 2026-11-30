@@ -16,6 +16,12 @@ def test_the_push_notifications_fall_due_in_every_hour() -> None:
         assert "send-scheduled-push-notifications.yml" in due
 
 
+def test_the_database_keep_alive_is_dispatched_from_this_public_repo() -> None:
+    """Kept on backend's unmerged branch, the keep-alive 404ed at every 06 UTC dispatch, since GitHub dispatches only a default branch's workflow, and the prd graph paused unseen (palkietalkie/workspace#1569)."""
+    [keep_alive] = [schedule for schedule in SCHEDULES if schedule.workflow == "keep-free-databases-awake.yml"]
+    assert keep_alive.repo == "free-ci-window"
+
+
 def test_each_daily_job_falls_due_once_a_day() -> None:
     # The hourly clock fires every hour, so once a day is enough for the database keep-alive too: Aura pauses after 72 idle hours.
     for workflow in ("refresh-daily-content.yml", "keep-free-databases-awake.yml"):
