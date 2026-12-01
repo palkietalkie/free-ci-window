@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-# This repo is public on purpose: its own Actions are free, which is how it can act when the private repos cannot.
-REPOS_PUBLIC_BY_DESIGN = frozenset({"free-ci-window"})
+# Public on purpose. free-ci-window: its own Actions are free, which is how it can act when the private repos cannot. onnxruntime-binaries: the iOS build downloads Microsoft's ONNX Runtime archives from its release with no token, since download.onnxruntime.ai serves the wrong certificate; made private each hour, the archives answered 404 and the iOS push refused to go out (2026-12-01, palkietalkie/workspace#1587).
+REPOS_PUBLIC_BY_DESIGN = frozenset({"free-ci-window", "onnxruntime-binaries"})
 
 # A push flips its repo public a moment before it lands, and its runs take a moment more to queue, so a window this young is left for them.
 MINUTES_FOR_A_PUSH_TO_START_ITS_RUNS = 15
