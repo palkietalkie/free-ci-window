@@ -22,6 +22,13 @@ def test_the_repo_that_is_public_by_design_stays_public() -> None:
     assert find_repos_to_make_private(repos=repos, now=NOW) == []
 
 
+def test_the_onnx_runtime_mirror_stays_public_so_the_ios_build_can_download_it() -> None:
+    # Made private each hour on 2026-12-01, its release archives answered 404 and the iOS push refused to go out.
+    repos = [RepoState(name="onnxruntime-binaries", visibility="PUBLIC", pushed_at=datetime(2026, 11, 1, tzinfo=UTC), active_runs=0)]
+
+    assert find_repos_to_make_private(repos=repos, now=NOW) == []
+
+
 def test_a_window_with_a_run_still_going_stays_open() -> None:
     repos = [RepoState(name="ios", visibility="PUBLIC", pushed_at=datetime(2026, 11, 13, 21, 0, tzinfo=UTC), active_runs=1)]
 
