@@ -23,18 +23,28 @@ class Schedule:
 
 # 03:00 UTC is the quiet hour for every timezone the app serves, so a user opening Topics never catches the daily swap mid-write. 16:00 UTC is 09:00 Pacific while PDT and 08:00 while PST, when the morning reports are read.
 SCHEDULES = (
-    Schedule(repo="backend", workflow="send-scheduled-push-notifications.yml", utc_hours=EVERY_HOUR),
+    Schedule(
+        repo="backend",
+        workflow="send-scheduled-push-notifications.yml",
+        utc_hours=EVERY_HOUR,
+    ),
     Schedule(repo="backend", workflow="refresh-daily-content.yml", utc_hours=(3,)),
     # Once a day keeps Aura's free graph inside its 72 idle hours with two days to spare. In this public repo, since a private repo's copy runs only once merged (palkietalkie/workspace#1569).
-    Schedule(repo="free-ci-window", workflow="keep-free-databases-awake.yml", utc_hours=(6,)),
+    Schedule(
+        repo="free-ci-window", workflow="keep-free-databases-awake.yml", utc_hours=(6,)
+    ),
     Schedule(repo="backend", workflow="daily-cost-report.yml", utc_hours=(16,)),
     Schedule(repo="backend", workflow="daily-gtm-funnel.yml", utc_hours=(16,)),
+    # In this public repo and not in gtm, whose code it runs, since gtm holds interviews and must never be flipped public for a run.
+    Schedule(repo="free-ci-window", workflow="run-ad-campaigns.yml", utc_hours=(16,)),
     # Once a day is enough: an event is created weeks before its holiday and goes to review 21 days ahead.
     Schedule(repo="ios", workflow="schedule-in-app-events.yml", utc_hours=(17,)),
 )
 
 
-def find_due_workflows(*, schedules: tuple[Schedule, ...], utc_hour: int) -> list[Schedule]:
+def find_due_workflows(
+    *, schedules: tuple[Schedule, ...], utc_hour: int
+) -> list[Schedule]:
     return [schedule for schedule in schedules if utc_hour in schedule.utc_hours]
 
 

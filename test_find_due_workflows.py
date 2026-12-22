@@ -7,6 +7,7 @@ def test_the_morning_reports_and_the_hourly_jobs_fall_due_at_16_utc() -> None:
         "send-scheduled-push-notifications.yml",
         "daily-cost-report.yml",
         "daily-gtm-funnel.yml",
+        "run-ad-campaigns.yml",
     }
 
 

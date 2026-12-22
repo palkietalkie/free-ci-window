@@ -1,0 +1,51 @@
+# Holds each Apple Ads campaign to its own install goal and spend cap, and stores what each keyword cost each day (palkietalkie/workspace#1995). The code is gtm's scripts/apple_ads/run_ad_campaigns_for_today.py.
+#
+# An Apple Ads account has a daily budget and no total, so the total is ours to keep. A missed day cannot overspend: the run before it already ended the ads on the last day the money left pays for.
+#
+# The workflow is here and not in gtm because GitHub refuses private runs once our free minutes are gone, and the way round that is making the repo public for the run. gtm holds interviews with real people, so it must never be public. This repo already is, so what the run prints goes to a file and never to this log.
+#
+# Repo secrets: GTM_READ_TOKEN (a fine-grained token that can only read gtm's files; the organization has deploy keys off), APPLE_ADS_PRIVATE_KEY_BASE64, NEON_DATABASE_URL_PRD, SLACK_BOT_TOKEN.
+
+name: run-ad-campaigns
+
+on:
+  # Dispatched in the UTC hour it is due by find_due_workflows.py.
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read gtm
+        uses: actions/checkout@v4
+        with:
+          repository: palkietalkie/gtm
+          token: ${{ secrets.GTM_READ_TOKEN }}
+          persist-credentials: false
+
+      - name: Install uv
+        run: pipx install uv
+
+      - name: Hold each campaign to its limits and store its spend
+        env:
+          APPLE_ADS_PRIVATE_KEY_BASE64: ${{ secrets.APPLE_ADS_PRIVATE_KEY_BASE64 }}
+          NEON_DATABASE_URL_PRD: ${{ secrets.NEON_DATABASE_URL_PRD }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+        run: uv run --frozen --only-group apple-ads python -m scripts.apple_ads.run_ad_campaigns_for_today > "$RUNNER_TEMP/run.txt" 2>&1
+
+      # The job itself posts each running campaign's line to #gtm, so only a failure is said here, in #error-prd.
+      - name: Report a failure to Slack
+        if: failure()
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          touch "$RUNNER_TEMP/run.txt"
+          jq -n --rawfile printed "$RUNNER_TEMP/run.txt" --arg url "$RUN_URL" \
+            '{channel: "C0BHDS82JMR", text: (":rotating_light: *run-ad-campaigns* FAILED, so the ads end on the last day already set.\n" + $url + "\n" + $printed[-1500:])}' |
+            curl --fail --silent --show-error -X POST https://slack.com/api/chat.postMessage \
+              -H "Authorization: Bearer $SLACK_BOT_TOKEN" -H "Content-Type: application/json; charset=utf-8" -d @- |
+            jq -e .ok
